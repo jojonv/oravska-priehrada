@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prielomová vlna VS Orava – ilustrácia z verejných údajov</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: #1d2330; }
+  #app { display: flex; height: 100%; }
+  #panel { width: 380px; min-width: 320px; overflow-y: auto; padding: 14px 16px; box-sizing: border-box; background: #fafbfc; border-right: 1px solid #d8dde6; }
+  #map { flex: 1; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .note { font-size: 12px; background: #fff7e0; border: 1px solid #f0d58a; padding: 8px; border-radius: 4px; margin: 8px 0; line-height: 1.4; }
+  .time { font-size: 28px; font-weight: 600; margin: 10px 0 2px; font-variant-numeric: tabular-nums; }
+  .sub { font-size: 12px; color: #586174; }
+  input[type=range] { width: 100%; margin: 8px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 4px 0; }
+  button { font: inherit; padding: 4px 12px; cursor: pointer; }
+  h2 { font-size: 14px; margin: 14px 0 6px; }
+  .legend { font-size: 12px; }
+  .scale { height: 10px; border-radius: 3px; background: linear-gradient(to right, #ffe08a, #f59e0b, #dc2626, #7f1d1d); margin: 3px 0; }
+  .scale-l { display: flex; justify-content: space-between; font-size: 11px; color: #586174; }
+  .sw { display: inline-block; width: 26px; height: 0; border-top: 4px solid #dc2626; vertical-align: middle; margin-right: 6px; }
+  .sw.dash { border-top-style: dashed; }
+  .sw.area { height: 10px; border: 1px dashed #2563eb; background: rgba(37, 99, 235, .25); }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  td, th { border-bottom: 1px solid #e3e7ee; padding: 4px 3px; text-align: left; vertical-align: top; }
+  th { font-weight: 600; color: #586174; }
+  tr.wet td:first-child { color: #b91c1c; font-weight: 600; }
+  tr.dry td { color: #8a93a5; }
+  .src { font-size: 11px; color: #586174; }
+  .src a { color: #2563eb; }
+  .tag { font-size: 10px; padding: 1px 4px; border-radius: 3px; background: #e6ecf5; color: #334; }
+  .tag.est { background: #fde2e2; color: #7f1d1d; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="panel">
+    <h1>Prielomová vlna Vodnej stavby Orava</h1>
+    <div class="sub">Ilustrácia scenára z verejných dokumentov okresných úradov. Nie je to predpoveď ani výstraha.</div>
+    <div class="note" id="scenario"></div>
+
+    <div class="time" id="tlabel">0:00</div>
+    <div class="sub">hodín:minút od prielomu hrádze</div>
+    <input type="range" id="slider" min="0" max="540" step="1" value="0">
+    <div class="row">
+      <button id="play">▶ Prehrať</button>
+    </div>
+    <div class="sub" id="front"></div>
+
+    <h2>Legenda</h2>
+    <div class="legend">
+      <div>Max. výška vlny nad brehom (farba rieky)</div>
+      <div class="scale"></div>
+      <div class="scale-l"><span>0 m</span><span>1,5</span><span>3</span><span>4,5 m</span></div>
+      <div style="margin-top:6px"><span class="sw"></span>úsek obce s oficiálnou hodnotou</div>
+      <div><span class="sw dash"></span>medzi obcami: lineárne interpolované – <b>odhad</b></div>
+      <div><span class="sw dash" style="border-top-color:#7c3aed"></span>pod Oravskou Porubou: výška nad brehom neuvedená, len časy pre cesty, trate a objekty</div>
+      <div style="margin-top:6px" class="row">
+        <label><input type="checkbox" id="area"> zobraziť zaplavené územie – <b>hrubý odhad z terénu</b></label>
+      </div>
+      <div class="row" id="arearow" style="display:none; padding-left:20px">
+        <label><input type="radio" name="bank" value="0" checked> breh = hladina rieky</label>
+        <label><input type="radio" name="bank" value="2"> breh 2 m nad hladinou</label>
+      </div>
+      <div class="sub" id="areanote" style="display:none">
+        <span class="sw area"></span>Nie je to oficiálna mapa. Odhad z digitálneho modelu reliéfu a výšok vĺn;
+        v niektorých obciach sa s oficiálnymi údajmi nezhoduje (napr. Sedliacka Dubová je podľa OÚ Dolný Kubín „nezatopená“).
+        Výška brehu nie je známa, preto dve varianty.
+      </div>
+    </div>
+
+    <h2>Obce <span class="tag">oficiálne údaje</span></h2>
+    <table>
+      <thead><tr><th>Obec</th><th>Príchod</th><th>Max. výška</th><th>Stav</th></tr></thead>
+      <tbody id="places"></tbody>
+    </table>
+
+    <h2>Cesty, trate a objekty pod Oravskou Porubou <span class="tag">oficiálne údaje</span></h2>
+    <table>
+      <thead><tr><th>Objekt</th><th>Príchod</th><th>Max. výška</th><th>Stav</th></tr></thead>
+      <tbody id="objects"></tbody>
+    </table>
+
+    <h2>Zdroje</h2>
+    <div class="src" id="sources"></div>
+  </div>
+  <div id="map"></div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="data/official.js"></script>
+<script src="data/river.js"></script>
+<script src="data/flood_estimate.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
