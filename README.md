@@ -1,6 +1,6 @@
 # Prielomová vlna VS Orava – prototyp mapy
 
-Interaktívna mapa cez celú obrazovku: po otvorení sa sama prehrá časová os od prielomu hrádze (0–9 h) a posúva čelo
+Interaktívna mapa cez celú obrazovku: 3 s po otvorení sa sama prehrá časová os od prielomu hrádze (0–9 h) a posúva čelo
 prielomovej vlny dolu Oravou a pri každej obci ukazuje oficiálny čas príchodu a maximálnu
 výšku vlny nad brehom.
 
@@ -18,8 +18,9 @@ Potom otvoriť http://127.0.0.1:8765/ . Ide to aj dvojklikom na `index.html`.
 
 Parametre v adrese (na testy a snímky): `?t=55` nastaví čas na 0:55 (a vypne automatické prehrávanie),
 `&place=1` otvorí kartu obce s daným poradím (0 = Štefanov, 1 = Tvrdošín, …), `&area=0` alebo `&area=2` vyberie výšku brehu pre odhad zaplaveného územia, `&area=none` odhad vypne.
-Karta obce predvolene sleduje vlnu (ukazuje obec, ktorú vlna práve zasiahla, a mapa sa k nej presunie); klik na obec
-sledovanie vypne, pohyb mapou vypne len presúvanie mapy; tlačidlo „sledovať vlnu“ zapne oboje znova.
+Karta obce počas prehrávania ukazuje obec, ktorú vlna práve zasiahla; klik na obec to vypne, tlačidlo prehrávania to zapne znova.
+Na počítači mapa predvolene ukazuje celú dolinu; na mobile a v nízkych oknách sa posúva za čelom vlny.
+Tlačidlo „približovať k vlne“ (na mobile „sledovať“) to prepína, pohyb mapou to vypne, tlačidlo ⤢ vráti celú dolinu.
 
 ## Čo je oficiálne a čo odhad
 

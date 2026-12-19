@@ -7,100 +7,134 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 10q4-4 8 0t8 0v6H0z' fill='%231d4ed8'/%3E%3C/svg%3E">
 <style>
-  :root { --ink: #1d2330; --ink2: #586174; --line: #d8dde6; --card: rgba(255,255,255,.96); --accent: #1d4ed8; --wet: #dc2626; }
-  html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+  :root { --ink: #1d2330; --ink2: #586174; --line: #d8dde6; --card: #fff; --accent: #1d4ed8; --wet: #dc2626; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); overflow: hidden; }
   #map { position: fixed; inset: 0; }
   .card { background: var(--card); border-radius: 10px; box-shadow: 0 2px 12px rgba(20,30,50,.18); }
-  button { font: inherit; cursor: pointer; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  .pill { font-size: 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 0 12px; min-height: 32px; color: var(--ink2); white-space: nowrap; }
+  .pill[aria-pressed="true"] { background: #e8efff; color: var(--accent); border-color: #b9cbf5; }
 
-  /* Hlavička */
-  #title { position: fixed; top: 12px; left: 12px; padding: 10px 14px; max-width: 360px; z-index: 2; }
-  #title h1 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
-  #title .sub { font-size: 12px; color: var(--ink2); margin-top: 3px; }
-  #infoBtn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-weight: 700; color: var(--accent); flex: none; padding: 0; }
-  .scale { height: 8px; border-radius: 4px; background: linear-gradient(to right, #ffe08a, #f59e0b, #dc2626, #7f1d1d); margin: 6px 0 2px; }
-  .scale-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink2); }
-  #areaBox { margin-top: 8px; font-size: 13px; }
-  #areaBox label { cursor: pointer; white-space: nowrap; }
-  #arearow { display: inline-flex; gap: 8px; margin-left: 6px; font-size: 12px; color: var(--ink2); }
-  #estChip { margin-top: 3px; font-size: 11px; color: #1e3a8a; }
-  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); font-weight: 600; margin-bottom: 2px; }
-  .hint { font-size: 11px; color: var(--ink2); margin-top: 6px; }
-  #follow { font-size: 11px; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 2px 8px; color: var(--ink2); }
-  #follow[aria-pressed="true"] { background: #e8efff; color: var(--accent); border-color: #b9cbf5; }
+  /* Nadpis – jeden riadok */
+  #title { position: fixed; top: 10px; left: 12px; right: 70px; max-width: max-content; padding: 6px 8px 6px 14px; z-index: 2; display: flex; align-items: center; gap: 10px; }
+  #title h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+  #title .sub { font-size: 12px; color: var(--ink2); }
+  #infoBtn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-weight: 700; color: var(--accent); flex: none; padding: 0; }
 
-  /* Časová os */
-  #timeline { position: fixed; left: 12px; right: 12px; bottom: 28px; padding: 10px 16px 8px; z-index: 2; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; }
-  #controls { display: flex; flex-direction: column; align-items: center; gap: 6px; grid-row: span 2; }
-  #play { width: 48px; height: 48px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 20px; line-height: 48px; padding: 0; }
-  #speed { font-size: 11px; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 2px 8px; color: var(--ink2); }
-  #clock { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  #tlabel { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
-  #front { font-size: 12px; color: var(--ink2); }
-  #track { position: relative; height: 58px; touch-action: none; cursor: pointer; outline: none; }
+  /* Štítok odhadu zaplaveného územia */
+  #areaChip { position: fixed; left: 12px; bottom: 104px; z-index: 2; padding: 6px 12px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  #areaChip label { cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 28px; }
+  .sw { display: inline-block; width: 26px; height: 0; border-top: 4px solid #dc2626; vertical-align: middle; margin-right: 6px; }
+  .sw.dash { border-top-style: dashed; }
+  .sw.area { width: 18px; height: 12px; border: 1px dashed #2563eb; background: rgba(37,99,235,.35); margin: 0; }
+
+  /* Štartovacie odpočítavanie */
+  #startToast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 4; padding: 10px 14px; display: none; align-items: center; gap: 12px; font-size: 14px; }
+  #startToast.show { display: flex; }
+  #startNow { border: none; background: var(--accent); color: #fff; border-radius: 18px; padding: 0 14px; min-height: 36px; }
+
+  /* Časová os – jeden riadok */
+  #timeline { position: fixed; left: 12px; right: 12px; bottom: 28px; height: 64px; padding: 0 14px; box-sizing: border-box; z-index: 2; display: flex; align-items: center; gap: 12px; }
+  #play { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 16px; padding: 0; flex: none; }
+  .navBtn { display: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--accent); padding: 0; flex: none; font-size: 13px; }
+  #clock { flex: none; text-align: left; min-width: 74px; }
+  #tlabel { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+  #clock .sub { font-size: 11px; color: var(--ink2); white-space: nowrap; }
+  #track { position: relative; flex: 1; height: 48px; touch-action: none; cursor: pointer; outline: none; min-width: 120px; }
   #track:focus-visible #bar { box-shadow: 0 0 0 3px rgba(29,78,216,.35); }
-  #bar { position: absolute; left: 0; right: 0; top: 26px; height: 6px; border-radius: 3px; background: #e3e7ee; }
+  #bar { position: absolute; left: 0; right: 0; top: 21px; height: 6px; border-radius: 3px; background: #e3e7ee; }
   #fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); width: 0; }
-  #knob { position: absolute; top: 20px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-sizing: border-box; left: 0; }
-  .tick { position: absolute; top: 22px; width: 2px; height: 14px; margin-left: -1px; background: #9aa3b2; border-radius: 1px; }
+  #knob { position: absolute; top: 15px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-sizing: border-box; left: 0; }
+  .tick { position: absolute; top: 17px; width: 2px; height: 14px; margin-left: -1px; background: #9aa3b2; border-radius: 1px; }
   .tick.wet { background: var(--wet); }
+  .tick.obj { background: #c4b5fd; height: 10px; top: 19px; }
   .tick button { position: absolute; left: -7px; top: -6px; width: 16px; height: 26px; background: none; border: none; padding: 0; }
-  .tlab { position: absolute; top: 2px; font-size: 11px; color: var(--ink2); transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+  .tlab { position: absolute; top: 0; font-size: 11px; color: var(--ink2); transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
   .tlab.wet { color: #7f1d1d; font-weight: 600; }
-  .hour { position: absolute; top: 40px; font-size: 10px; color: #8a93a5; transform: translateX(-50%); pointer-events: none; }
+  .hour { position: absolute; top: 33px; font-size: 10px; color: #8a93a5; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+  #tlRight { display: flex; gap: 6px; flex: none; }
+  .short { display: none; }
 
   /* Karta obce */
-  #placeCard { box-sizing: border-box; position: fixed; top: 136px; left: 12px; width: 340px; max-height: calc(100% - 300px); overflow-y: auto; padding: 14px 16px; z-index: 3; display: none; }
+  #placeCard { position: fixed; top: 64px; left: 12px; width: 300px; max-height: calc(100% - 64px - 150px); overflow-y: auto; box-sizing: border-box; padding: 12px 14px; z-index: 3; display: none; }
   #placeCard.open { display: block; }
-  #placeCard h2 { font-size: 19px; margin: 0 28px 2px 0; }
-  #closeCard { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: none; background: none; font-size: 20px; color: var(--ink2); }
-  .state { margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; background: #eef2f8; }
+  #placeCard h2 { font-size: 18px; margin: 0 34px 2px 0; }
+  #closeCard { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; border: none; background: none; font-size: 22px; color: var(--ink2); }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); font-weight: 600; margin-bottom: 1px; }
+  .state { margin: 6px 0 8px; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 13px; background: #eef2f8; }
   .state.wet { background: #fde8e8; color: #7f1d1d; }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .stat .label { font-size: 12px; color: var(--ink2); }
-  .stat .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
-  .stat .unit { font-size: 13px; color: var(--ink2); font-weight: 400; }
-  .figure { margin: 4px 0 10px; }
+  .pc-line { display: none; font-size: 13px; color: var(--ink2); }
   .figure svg { width: 100%; height: auto; display: block; }
-  .figcap { font-size: 11px; color: var(--ink2); }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; margin: 10px 0 6px; }
+  .figure .water { transform-box: view-box; transition: transform .8s ease-out; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .stat .label { font-size: 12px; color: var(--ink2); }
+  .stat .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .unit { font-size: 12px; color: var(--ink2); font-weight: 400; }
+  .moreBtn { margin-top: 8px; border: none; background: none; color: var(--accent); padding: 0; min-height: 32px; font-size: 13px; }
+  .more { display: none; }
+  #placeCard.expanded .more { display: block; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; margin: 6px 0; }
   dt { color: var(--ink2); }
   dd { margin: 0; }
   .src { font-size: 11px; color: var(--ink2); }
   a { color: var(--accent); }
 
   /* Info okno */
-  dialog { max-width: 640px; width: calc(100% - 32px); max-height: calc(100% - 48px); border: none; border-radius: 12px; padding: 20px 22px; box-shadow: 0 8px 40px rgba(0,0,0,.3); color: var(--ink); }
+  dialog { max-width: 640px; width: calc(100% - 32px); max-height: calc(100% - 48px); border: none; border-radius: 12px; padding: 20px 22px; box-shadow: 0 8px 40px rgba(0,0,0,.3); color: var(--ink); box-sizing: border-box; }
   dialog::backdrop { background: rgba(15,23,42,.45); }
-  dialog h2 { font-size: 20px; margin: 0 30px 8px 0; }
+  dialog h2 { font-size: 20px; margin: 0 40px 8px 0; }
   dialog h3 { font-size: 15px; margin: 18px 0 6px; }
   dialog p, dialog li { font-size: 14px; line-height: 1.5; }
   dialog ul { padding-left: 20px; margin: 6px 0; }
-  #closeInfo { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border: none; background: none; font-size: 22px; color: var(--ink2); }
+  #closeInfo { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: none; background: none; font-size: 24px; color: var(--ink2); }
   .warn { background: #fff7e0; border: 1px solid #f0d58a; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
-  .sw { display: inline-block; width: 26px; height: 0; border-top: 4px solid #dc2626; vertical-align: middle; margin-right: 6px; }
-  .sw.dash { border-top-style: dashed; }
-  .sw.area { height: 10px; border: 1px dashed #2563eb; background: rgba(37,99,235,.25); }
+  .scale { height: 8px; border-radius: 4px; background: linear-gradient(to right, #ffe08a, #f59e0b, #dc2626, #7f1d1d); margin: 6px 0 2px; max-width: 320px; }
+  .scale-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink2); max-width: 320px; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
   td, th { border-bottom: 1px solid #e3e7ee; padding: 4px 4px; text-align: left; }
   th { color: var(--ink2); font-weight: 600; }
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; margin: 4px 0; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin: 4px 0; }
+  .row label { min-height: 32px; display: flex; align-items: center; gap: 6px; }
 
-  .maplibregl-ctrl-top-right { top: 0; }
-  @media (max-width: 700px) {
-    #title { right: 56px; max-width: none; padding: 8px 10px; }
-    #title h1 { font-size: 15px; }
-    #title .legend { display: none; }
-    #estChip { display: none; }
-    #placeCard.follow dl, #placeCard.follow .src, #placeCard.follow .figcap, #placeCard.follow .stats .stat:nth-child(n+3) { display: none; }
-    #timeline { left: 6px; right: 6px; bottom: 24px; padding: 8px 10px 6px; gap: 2px 10px; }
-    #tlabel { font-size: 21px; }
-    #front { display: none; }
-    .tlab.minor { display: none; }
-    #placeCard { left: 6px; right: 6px; width: auto; top: auto; bottom: 140px; max-height: 48%; padding: 10px 12px; }
-    .stat .value { font-size: 21px; }
-    .figure svg { max-height: 110px; }
+  /* Tlačidlo „celá dolina“ */
+  .valleyBtn { font-size: 16px !important; }
+
+  /* Mobil a nízke okná */
+  @media (max-width: 700px), (max-height: 560px) {
+    #title { left: 6px; right: 56px; top: 6px; padding: 6px 6px 6px 10px; max-width: none; }
+    #title h1 { font-size: 15px; white-space: normal; }
+    #title .sub { display: block; font-size: 11px; }
+    #title .dot { display: none; }
+    #timeline { left: 6px; right: 6px; bottom: 24px; height: 88px; padding: 6px 10px; display: grid; grid-template-columns: auto auto auto 1fr auto; grid-template-rows: 40px 40px; gap: 0 8px; }
+    .navBtn { display: block; }
+    .long { display: none; } .short { display: inline; }
+    #timeline { grid-template-columns: 40px 40px 40px minmax(0, 1fr) auto; }
+    #clock { min-width: 0; }
+    #tlabel { font-size: 20px; }
+    .pill { padding: 0 8px; }
+    #placeCard:not(.expanded) .figure { width: 150px; }
+    #prevBtn { grid-column: 1; } #play { grid-column: 2; } #nextBtn { grid-column: 3; }
+    #clock { grid-column: 4; grid-row: 1; align-self: center; }
+    #tlRight { grid-column: 5; grid-row: 1; align-self: center; }
+    #track { grid-column: 1 / -1; grid-row: 2; height: 40px; }
+    #bar { top: 17px; } #knob { top: 11px; } .tick { top: 13px; } .tick.obj { top: 15px; }
+    .tick button { pointer-events: none; }
+    .tlab { display: none; }
+    .hour { top: 28px; }
+    #areaChip { left: 6px; bottom: 122px; font-size: 12px; padding: 4px 10px; }
+    body.card-open #areaChip { bottom: 276px; }
+    #placeCard { left: 6px; right: 6px; width: auto; top: auto; bottom: 122px; max-height: 150px; padding: 10px 12px; }
+    #placeCard.expanded { max-height: calc(100% - 200px); }
+    #placeCard:not(.expanded) .pc-top { display: flex; gap: 10px; align-items: flex-start; }
+    #placeCard:not(.expanded) .pc-text { flex: 1; min-width: 0; }
+    #placeCard:not(.expanded) .figure { width: 130px; flex: none; margin-top: 18px; }
+    #placeCard:not(.expanded) .stats, #placeCard:not(.expanded) .moreBtn { display: none; }
+    #placeCard:not(.expanded) .pc-line { display: block; }
+    #placeCard:not(.expanded) { cursor: pointer; }
+    #placeCard h2 { font-size: 16px; }
+    .state { margin: 4px 0; font-size: 12px; padding: 4px 8px; }
+    .maplibregl-ctrl-group button { width: 40px; height: 40px; }
   }
 </style>
 </head>
@@ -108,35 +142,34 @@
 <div id="map" aria-label="Mapa doliny Oravy s prielomovou vlnou"></div>
 
 <div id="title" class="card">
-  <h1>Prielomová vlna Oravskej priehrady <button id="infoBtn" title="O údajoch a zdrojoch" aria-label="O údajoch a zdrojoch">i</button></h1>
-  <div class="sub">Ilustrácia scenára z verejných dokumentov okresných úradov. Nie je to predpoveď ani výstraha.</div>
-  <div class="legend">
-    <div class="scale" aria-hidden="true"></div>
-    <div class="scale-l"><span>výška vlny nad brehom: 0 m</span><span>4,5 m</span></div>
-  </div>
-  <div id="areaBox">
-    <label><input type="checkbox" id="area" checked> <span class="sw area"></span>zaplavené územie</label>
-    <span id="arearow"><label><input type="radio" name="bank" value="0"> breh = hladina</label> <label><input type="radio" name="bank" value="2" checked> breh +2 m</label></span>
-    <div id="estChip">Hrubý odhad z terénu, nie oficiálne údaje. Na niektorých miestach sa s údajmi úradov nezhoduje.</div>
-  </div>
+  <h1>Prielomová vlna Oravskej priehrady <span class="sub"><span class="dot">· </span>ilustrácia úradného scenára, nie predpoveď</span></h1>
+  <button id="infoBtn" title="O údajoch a zdrojoch" aria-label="O údajoch a zdrojoch">i</button>
 </div>
+
+<div id="startToast" class="card" role="status"><span id="startText">Vlna sa spustí o 3 s</span><button id="startNow">▶ Spustiť hneď</button></div>
 
 <div id="placeCard" class="card" role="dialog" aria-labelledby="pcName">
   <button id="closeCard" aria-label="Zavrieť">×</button>
   <div id="pcBody"></div>
 </div>
 
+<div id="areaChip" class="card">
+  <label><input type="checkbox" id="area" checked> <span class="sw area"></span><span>modrá plocha = hrubý odhad, nie úradná mapa</span></label>
+</div>
+
 <div id="timeline" class="card">
-  <div id="controls">
-    <button id="play" aria-label="Prehrať">▶</button>
-    <button id="speed" title="Rýchlosť prehrávania">rýchlosť 1×</button>
-    <button id="follow" aria-pressed="true" title="Karta ukazuje obec, ktorú vlna práve zasiahla">sledovať vlnu</button>
-  </div>
-  <div id="clock"><span id="tlabel">0:00</span><span class="sub" style="font-size:12px;color:var(--ink2)">h:min od pretrhnutia hrádze</span><span id="front"></span></div>
+  <button id="prevBtn" class="navBtn" aria-label="Predchádzajúca obec" title="Predchádzajúca obec">◀</button>
+  <button id="play" aria-label="Prehrať">▶</button>
+  <button id="nextBtn" class="navBtn" aria-label="Ďalšia obec" title="Ďalšia obec">▶▶</button>
+  <div id="clock"><div id="tlabel">0:00</div><div class="sub">po pretrhnutí<span class="long"> hrádze</span></div></div>
   <div id="track" tabindex="0" role="slider" aria-label="Čas od pretrhnutia hrádze" aria-valuemin="0" aria-valuemax="540" aria-valuenow="0">
     <div id="bar"><div id="fill"></div></div>
     <div id="ticks"></div>
     <div id="knob"></div>
+  </div>
+  <div id="tlRight">
+    <button id="speed" class="pill" title="Rýchlosť prehrávania">1×</button>
+    <button id="camBtn" class="pill" aria-pressed="false" title="Mapa sa posúva za čelom vlny" aria-label="Približovať k vlne"><span class="long">približovať k vlne</span><span class="short">⌖ sledovať</span></button>
   </div>
 </div>
 
@@ -146,16 +179,24 @@
   <p class="warn">Mapa ukazuje scenár, s ktorým rátajú úrady. Nie je to predpoveď. Pretrhnutie hrádze je veľmi nepravdepodobné. V prípade skutočného ohrozenia sa riaďte sirénami a pokynmi obce.</p>
   <h3>Scenár</h3>
   <p id="scenario"></p>
+  <h3>Výška vlny</h3>
+  <p>Farba rieky ukazuje najvyššiu výšku vlny nad brehom podľa úradov. Výška sa meria od brehu rieky; hĺbka vody v uliciach závisí od terénu a dokumenty ju neuvádzajú.</p>
+  <div class="scale" aria-hidden="true"></div>
+  <div class="scale-l"><span>0 m</span><span>1,5</span><span>3</span><span>4,5 m</span></div>
   <h3>Čo je na mape oficiálne a čo odhad</h3>
   <ul>
     <li><span class="sw"></span>Plná čiara rieky: úsek obce, pre ktorý dokument uvádza výšku vlny. <b>Oficiálne.</b></li>
     <li><span class="sw dash"></span>Prerušovaná čiara: výška dopočítaná medzi susednými obcami. <b>Odhad.</b></li>
     <li><span class="sw dash" style="border-top-color:#7c3aed"></span>Fialová čiara pod Oravskou Porubou: dokument tu uvádza len cesty, trate a objekty, nie výšku nad brehom.</li>
     <li>Modrý bod „čelo vlny“: poloha medzi obcami dopočítaná z oficiálnych časov príchodu. <b>Odhad.</b></li>
-    <li>Časy príchodu, výšky, kulminácia, rýchlosť a rozsah zaplavenia v kartách obcí: <b>oficiálne</b> (zdroj je uvedený v každej karte).</li>
+    <li>Časy príchodu, výšky, vrchol vlny, rýchlosť a rozsah zaplavenia v kartách obcí: <b>oficiálne</b> (zdroj je uvedený v každej karte pod „viac údajov“).</li>
   </ul>
   <h3>Zaplavené územie</h3>
-  <p><span class="sw area"></span>Úrady mapu zaplaveného územia nezverejnili. Modrá plocha je hrubý odhad z digitálneho modelu reliéfu (DMR 5.0) a oficiálnych výšok vlny: hladina = hladina rieky + výška brehu + oficiálna výška vlny. Výška brehu nie je známa, preto sú dve varianty (breh = hladina rieky, alebo breh 2 m nad ňou). S údajmi úradov sa odhad na niektorých miestach nezhoduje: napríklad Sedliacku Dubovú úrad uvádza ako „nezatopenú“, kým odhad pri brehu +2 m tam zaplaví časť domov, a v Dolnej Lehote úrad uvádza „80 % zástavby zatopené“, kým odhad zaplaví len malú časť. Odhad sa dá vypnúť v ľavom hornom rohu.</p>
+  <p><span class="sw area" style="margin-right:6px"></span>Úrady mapu zaplaveného územia nezverejnili. Modrá plocha je hrubý odhad z digitálneho modelu reliéfu (DMR 5.0) a oficiálnych výšok vlny: hladina = hladina rieky + výška brehu + oficiálna výška vlny. Výška brehu nie je známa, preto sú dve varianty. S údajmi úradov sa odhad na niektorých miestach nezhoduje: napríklad Sedliacku Dubovú úrad uvádza ako „nezatopenú“, kým odhad pri brehu +2 m tam zaplaví časť domov, a v Dolnej Lehote úrad uvádza „80 % zástavby zatopené“, kým odhad zaplaví len malú časť.</p>
+  <div class="row">
+    <label><input type="radio" name="bank" value="2" checked> breh 2 m nad hladinou rieky</label>
+    <label><input type="radio" name="bank" value="0"> breh = hladina rieky</label>
+  </div>
   <h3>Obce</h3>
   <table><thead><tr><th>Obec</th><th>Km od hrádze</th><th>Príchod</th><th>Max. výška</th><th>Zdroj</th></tr></thead><tbody id="infoPlaces"></tbody></table>
   <h3>Cesty, trate a objekty pod Oravskou Porubou</h3>
