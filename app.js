@@ -1,17 +1,27 @@
-/* Prototyp: prielomová vlna VS Orava. Oficiálne hodnoty: data/official.js.
-   Interpolované (odhad): poloha čela vlny medzi obcami, výška vlny medzi obcami.
-   Odhad z terénu: data/flood_estimate.js. */
+/* Prielomová vlna Oravskej priehrady. Oficiálne hodnoty: data/official.js.
+   Dopočítané (odhad): poloha čela vlny medzi obcami, výška vlny medzi obcami.
+   Odhad z terénu: data/flood_estimate.js (vypnutý). */
 (function () {
   'use strict';
   const PLACES = window.ORAVA_PLACES;
   const RIVER = window.ORAVA_RIVER;
   const SOURCES = window.ORAVA_SOURCES;
   const DAM = window.ORAVA_DAM;
-  const T_MAX = 540;       // 0–9 h, aby bolo vidieť kulmináciu až po Párnicu (8:38)
   const OBJECTS = window.ORAVA_OBJECTS;
+  const T_MAX = 540;       // 0–9 h, aby bolo vidieť kulmináciu až po Párnicu (8:38)
+  const SPEEDS = [{ label: '1×', minPerSec: 4 }, { label: '2×', minPerSec: 8 }, { label: '4×', minPerSec: 16 }];
 
-  const fmt = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h + ':' + String(m).padStart(2, '0'); };
+  const fmt = (min) => { const m = Math.floor(min + 1e-9); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
   const fmtH = (h) => h.toFixed(2).replace('.', ',') + ' m';
+  const fmtKm = (k) => String(k).replace('.', ',');
+  const kmRange = (k) => k[0] === k[1] ? fmtKm(k[0]) + ' km' : fmtKm(k[0]) + '–' + fmtKm(k[1]) + ' km';
+  const peakText = (p) => p.peak[0] === p.peak[1] ? fmt(p.peak[0]) : fmt(p.peak[0]) + '–' + fmt(p.peak[1]);
+  function dur(min) {
+    const m = Math.ceil(min - 1e-9);
+    if (m < 60) return m + ' min';
+    return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const placesEndKm = PLACES[PLACES.length - 1].km[0];
 
   // Čas -> poloha čela vlny (km od hrádze). Oficiálne body: (km začiatku obce alebo objektu, čas dobehu).
@@ -31,10 +41,10 @@
     return PLACES.some(p => p.km[1] > p.km[0] ? (km >= p.km[0] && km <= p.km[1]) : Math.abs(km - p.km[0]) < 0.06);
   }
 
-  // Úseky rieky (každý nesie km a interpolovanú výšku)
+  // Úseky rieky (každý nesie km a dopočítanú výšku)
   const segs = [];
   for (let i = 1; i < RIVER.coords.length; i++) {
-    const km = RIVER.km[i - 1], kmMid = (RIVER.km[i - 1] + RIVER.km[i]) / 2;
+    const kmMid = (RIVER.km[i - 1] + RIVER.km[i]) / 2;
     const noh = RIVER.h[i - 1] < 0 || RIVER.h[i] < 0;
     segs.push({ type: 'Feature', properties: { km: RIVER.km[i], h: noh ? -1 : (RIVER.h[i - 1] + RIVER.h[i]) / 2, official: noh ? 2 : (isOfficialKm(kmMid) ? 1 : 0) },
       geometry: { type: 'LineString', coordinates: [RIVER.coords[i - 1], RIVER.coords[i]] } });
@@ -52,52 +62,43 @@
   }
 
   function status(p, t) {
-    const peak = p.peak[0] === p.peak[1] ? fmt(p.peak[0]) : fmt(p.peak[0]) + '–' + fmt(p.peak[1]);
-    if (t < p.arr) return { wet: false, text: 'voda ešte neprišla' };
-    if (t < p.peak[0]) return { wet: true, text: 'voda stúpa, kulminácia o ' + peak };
-    if (t <= p.peak[1]) return { wet: true, text: 'kulminácia (' + peak + ')' };
-    if (p.fall && t >= p.fall) return { wet: true, text: 'prietok klesol na Q100 o ' + fmt(p.fall) };
-    if (p.fall === null && p.hText !== undefined) return { wet: true, text: 'po kulminácii (' + peak + '), pokles na Q100: nedosiahne' };
-    return { wet: true, text: 'po kulminácii (' + peak + ')' + (p.fall ? ', pokles na Q100 o ' + fmt(p.fall) : '') };
+    const peak = peakText(p);
+    if (t < p.arr) return { wet: false, text: 'Voda príde o ' + dur(p.arr - t) };
+    if (t < p.peak[0]) return { wet: true, text: 'Voda stúpa, vrchol vlny o ' + peak };
+    if (t <= p.peak[1] + 1) return { wet: true, text: 'Vrchol vlny (' + peak + ')' };
+    if (p.fall && t >= p.fall) return { wet: true, text: 'Voda opadla na úroveň storočnej povodne (o ' + fmt(p.fall) + ')' };
+    return { wet: true, text: 'Po vrchole vlny (' + peak + ')' };
   }
 
-  // Panel
-  document.getElementById('scenario').innerHTML =
-    '<b>Scenár podľa dokumentov:</b> ' + DAM.scenario + ' Hladina v nádrži ' + DAM.level + ' (OÚ Dolný Kubín). ' +
+  // ---------- Info okno ----------
+  document.getElementById('scenario').textContent =
+    DAM.scenario + ' Hladina v nádrži ' + DAM.level + ' (OÚ Dolný Kubín). ' +
     'Či ide o úplné alebo čiastočné porušenie hrádze, dokumenty neuvádzajú. Obce sú v dokumentoch po Oravskú Porubu (47 km); ' +
-    'ďalej OÚ Dolný Kubín uvádza len cesty, trate a objekty po úsek cesty Párnica – Kraľovany (56,7–60,5 km). ' +
-    'V prípade skutočného ohrozenia sa riaďte sirénami a pokynmi obce.';
+    'ďalej OÚ Dolný Kubín uvádza len cesty, trate a objekty po úsek cesty Párnica – Kraľovany (56,7–60,5 km).';
   document.getElementById('sources').innerHTML =
-    Object.entries(SOURCES).map(([k, s]) => '<div>[' + k + '] <a href="' + s.url + '" target="_blank" rel="noopener">' + s.title + '</a></div>').join('') +
+    Object.entries(SOURCES).map(([k, s]) => '<div>[' + k + '] <a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a></div>').join('') +
     '<div>Rieka, obce, podklad: © prispievatelia OpenStreetMap (ODbL), mapa OpenFreeMap.</div>' +
     '<div>Odhad územia: DMR 5.0 © ÚGKK SR (CC BY 4.0), vlastný výpočet – nie oficiálne údaje.</div>';
-  const tbody = document.getElementById('places');
-  PLACES.forEach((p, i) => {
-    const tr = document.createElement('tr'); tr.id = 'pl' + i;
-    tr.innerHTML = '<td>' + p.name + ' <span class="tag">' + p.src + '</span></td><td>' + fmt(p.arr) + '</td><td>' + fmtH(p.h) + '</td><td class="st"></td>';
-    tr.title = 'Vzdialenosť od hrádze ' + (p.km[0] === p.km[1] ? p.km[0] : p.km[0] + '–' + p.km[1]) + ' km · rýchlosť ' + p.v + ' m/s · ' + p.flooded + ' · ' + p.threatened;
-    tbody.appendChild(tr);
-  });
-  const obody = document.getElementById('objects');
-  OBJECTS.forEach((o, i) => {
-    const tr = document.createElement('tr'); tr.id = 'ob' + i;
-    tr.innerHTML = '<td>' + o.name + ' <span class="tag">' + o.src + ' s. ' + o.page + '</span></td><td>' + fmt(o.arr) + '</td><td>' + o.hText + '</td><td class="st"></td>';
-    tr.title = 'Vzdialenosť od hrádze ' + (o.km[0] === o.km[1] ? o.km[0] : o.km[0] + '–' + o.km[1]) + ' km · rýchlosť ' + o.v + ' m/s · ' + o.effect;
-    obody.appendChild(tr);
-  });
+  document.getElementById('infoPlaces').innerHTML = PLACES.map(p =>
+    '<tr><td>' + esc(p.name) + '</td><td class="n">' + kmRange(p.km).replace(' km', '') + '</td><td class="n">' + fmt(p.arr) + '</td><td class="n">' + fmtH(p.h) + '</td><td>' + p.src + '</td></tr>').join('');
+  document.getElementById('infoObjects').innerHTML = OBJECTS.map(o =>
+    '<tr><td>' + esc(o.name) + '</td><td class="n">' + fmt(o.arr) + '</td><td>' + esc(o.hText) + '</td><td>' + o.src + ' s. ' + o.page + '</td></tr>').join('');
+  const info = document.getElementById('info');
+  document.getElementById('infoBtn').addEventListener('click', () => { pause(); info.showModal(); });
+  document.getElementById('closeInfo').addEventListener('click', () => info.close());
+  info.addEventListener('click', (e) => { if (e.target === info) info.close(); });
 
-  // Mapa
+  // ---------- Mapa ----------
   const map = new maplibregl.Map({
     container: 'map',
     style: 'https://tiles.openfreemap.org/styles/liberty',
-    bounds: [[19.12, 49.13], [19.62, 49.40]],
-    fitBoundsOptions: { padding: 30 },
-    attributionControl: { customAttribution: 'Vlna: OÚ Tvrdošín 2025, OÚ Dolný Kubín 2026 · Terén: © ÚGKK SR CC BY 4.0' }
+    bounds: [[19.19, 49.17], [19.58, 49.385]],
+    fitBoundsOptions: { padding: { top: 60, bottom: 130, left: 20, right: 50 } },
+    attributionControl: { compact: true, customAttribution: 'Vlna: OÚ Tvrdošín 2025, OÚ Dolný Kubín 2026 · Terén: © ÚGKK SR CC BY 4.0' }
   });
-  map.addControl(new maplibregl.NavigationControl(), 'top-right');
-  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
-  let t = 0;
+  let t = 0, lastMinute = -1, selected = null;   // selected = { kind: 'place' | 'object', i }
   const heightColor = ['interpolate', ['linear'], ['get', 'h'], 0, '#ffe08a', 1.5, '#f59e0b', 3, '#dc2626', 4.5, '#7f1d1d'];
 
   map.on('load', () => {
@@ -117,111 +118,244 @@
       paint: { 'line-color': '#2563eb', 'line-width': 1, 'line-dasharray': [2, 2] } }, 'river-base');
 
     map.addSource('places', { type: 'geojson', data: placesFC() });
+    map.addLayer({ id: 'places-sel', type: 'circle', source: 'places', filter: ['==', ['get', 'sel'], true],
+      paint: { 'circle-radius': 15, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#1d4ed8', 'circle-stroke-width': 3 } });
     map.addLayer({ id: 'places-c', type: 'circle', source: 'places',
-      paint: { 'circle-radius': 7, 'circle-color': ['case', ['get', 'wet'], '#dc2626', '#9aa3b2'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      paint: { 'circle-radius': 8, 'circle-color': ['case', ['get', 'wet'], '#dc2626', '#9aa3b2'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'places-l', type: 'symbol', source: 'places',
       layout: { 'text-field': ['get', 'label'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Bold'] },
       paint: { 'text-color': ['case', ['get', 'wet'], '#7f1d1d', '#4b5466'], 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
 
     map.addSource('objects', { type: 'geojson', data: objectsFC() });
     map.addLayer({ id: 'objects-c', type: 'circle', source: 'objects',
-      paint: { 'circle-radius': 5, 'circle-color': ['case', ['get', 'wet'], '#7c3aed', '#c4b5fd'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
-    map.addLayer({ id: 'objects-l', type: 'symbol', source: 'objects',
+      paint: { 'circle-radius': 6, 'circle-color': ['case', ['get', 'wet'], '#7c3aed', '#c4b5fd'], 'circle-stroke-color': ['case', ['get', 'sel'], '#1d4ed8', '#fff'], 'circle-stroke-width': ['case', ['get', 'sel'], 3, 1.5] } });
+    map.addLayer({ id: 'objects-l', type: 'symbol', source: 'objects', minzoom: 10.5,
       layout: { 'text-field': ['get', 'label'], 'text-size': 10, 'text-offset': [0.9, 0], 'text-anchor': 'left', 'text-font': ['Noto Sans Regular'] },
       paint: { 'text-color': '#5b21b6', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
-    map.on('click', 'objects-c', (e) => {
-      const o = OBJECTS[e.features[0].properties.i];
-      new maplibregl.Popup().setLngLat(e.lngLat).setHTML(
-        '<b>' + o.name + '</b> <small>[' + o.src + ' s. ' + o.page + ']</small><br>príchod vlny ' + fmt(o.arr) + ' · max. výška: ' + o.hText + '<br>' +
-        'rýchlosť ' + o.v + ' m/s · ' + o.effect + '<br><small>Vzdialenosť od hrádze ' + (o.km[0] === o.km[1] ? o.km[0] : o.km[0] + '–' + o.km[1]) +
-        ' km; značka je na rieke na začiatku tohto úseku.</small>').addTo(map);
-    });
 
     map.addSource('front', { type: 'geojson', data: frontFC() });
     map.addLayer({ id: 'front-c', type: 'circle', source: 'front', paint: { 'circle-radius': 9, 'circle-color': '#1d4ed8', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'front-l', type: 'symbol', source: 'front',
-      layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-offset': [1.2, 0], 'text-anchor': 'left', 'text-font': ['Noto Sans Regular'] },
+      layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-offset': [1.2, 0], 'text-anchor': 'left', 'text-font': ['Noto Sans Bold'] },
       paint: { 'text-color': '#1d4ed8', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
 
     new maplibregl.Marker({ color: '#111827' }).setLngLat(DAM.osm)
-      .setPopup(new maplibregl.Popup().setHTML('<b>' + DAM.name + '</b><br>' + DAM.volume + '<br>hladina v scenári ' + DAM.level)).addTo(map);
+      .setPopup(new maplibregl.Popup().setHTML('<b>' + esc(DAM.name) + '</b><br>' + esc(DAM.volume) + '<br>hladina v scenári ' + esc(DAM.level))).addTo(map);
 
-    map.on('click', 'places-c', (e) => {
-      const p = PLACES[e.features[0].properties.i];
-      new maplibregl.Popup().setLngLat(p.osm).setHTML(
-        '<b>' + p.name + '</b> <small>[' + p.src + ']</small><br>príchod vlny ' + fmt(p.arr) + ' · max. ' + fmtH(p.h) + ' nad brehom<br>' +
-        'rýchlosť ' + p.v + ' m/s · ' + p.flooded + '<br>' + p.threatened + '<br><small>Vzdialenosť od hrádze ' +
-        (p.km[0] === p.km[1] ? p.km[0] : p.km[0] + '–' + p.km[1]) + ' km. Značka obce je stred obce z OSM.</small>').addTo(map);
+    map.on('click', 'places-c', (e) => openCard('place', e.features[0].properties.i));
+    map.on('click', 'objects-c', (e) => openCard('object', e.features[0].properties.i));
+    ['places-c', 'objects-c'].forEach(id => {
+      map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
     });
+    if (window.innerWidth < 700) document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
+    lastMinute = -1;
     update();
     window.__mapReady = true;
+    if (autoplay) setTimeout(play, 800);
   });
 
   function placesFC() {
     return { type: 'FeatureCollection', features: PLACES.map((p, i) => {
-      const s = status(p, t);
-      return { type: 'Feature', properties: { i, wet: s.wet, label: s.wet ? p.label + '\n' + fmtH(p.h) + ' · ' + fmt(p.arr) : p.label },
+      const wet = t >= p.arr;
+      return { type: 'Feature', properties: { i, wet, sel: !!(selected && selected.kind === 'place' && selected.i === i),
+        label: wet ? p.label + '\n' + fmtH(p.h) : p.label },
         geometry: { type: 'Point', coordinates: p.osm } };
     }) };
   }
   function objectsFC() {
     return { type: 'FeatureCollection', features: OBJECTS.map((o, i) => ({ type: 'Feature',
-      properties: { i, wet: t >= o.arr, label: o.label }, geometry: { type: 'Point', coordinates: pointAtKm(o.km[0]) } })) };
+      properties: { i, wet: t >= o.arr, label: o.label, sel: !!(selected && selected.kind === 'object' && selected.i === i) },
+      geometry: { type: 'Point', coordinates: pointAtKm(o.km[0]) } })) };
   }
   function frontFC() {
     const km = frontKm(t);
     if (t <= 0) return { type: 'FeatureCollection', features: [] };
     const end = km >= lastKm;
     return { type: 'FeatureCollection', features: [{ type: 'Feature',
-      properties: { label: end ? 'koniec údajov o čele vlny (56,7 km)' : 'čelo vlny – ' + km.toFixed(1).replace('.', ',') + ' km (interpolované)' },
+      properties: { label: end ? 'koniec údajov' : 'čelo vlny' },
       geometry: { type: 'Point', coordinates: pointAtKm(km) } }] };
   }
 
+  // ---------- Karta obce ----------
+  const card = document.getElementById('placeCard'), cardBody = document.getElementById('pcBody');
+  document.getElementById('closeCard').addEventListener('click', closeCard);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && card.classList.contains('open') && !info.open) closeCard(); });
+  function openCard(kind, i) {
+    selected = { kind, i };
+    card.classList.add('open');
+    renderCard();
+    refreshSources();
+  }
+  function closeCard() {
+    selected = null; card.classList.remove('open');
+    refreshSources();
+  }
+  function heightFigure(h) {
+    // Mierka 0–9 m; 0 = breh rieky. Človek 1,75 m, dvojpodlažný dom: steny 6 m, strecha 8,5 m.
+    const W = 300, G = 132, S = 13.5, y = (m) => G - m * S;
+    const water = Math.min(h, 9);
+    return '<svg viewBox="0 0 ' + W + ' 140" role="img" aria-label="Výška vlny ' + fmtH(h) + ' nad brehom v porovnaní s človekom a domom">' +
+      // dom
+      '<rect x="170" y="' + y(6) + '" width="90" height="' + 6 * S + '" fill="#e8ebf0" stroke="#9aa3b2"/>' +
+      '<polygon points="162,' + y(6) + ' 215,' + y(8.5) + ' 268,' + y(6) + '" fill="#d5dae3" stroke="#9aa3b2"/>' +
+      '<rect x="182" y="' + y(5) + '" width="18" height="18" fill="#fff" stroke="#9aa3b2"/><rect x="230" y="' + y(5) + '" width="18" height="18" fill="#fff" stroke="#9aa3b2"/>' +
+      '<rect x="182" y="' + y(2.2) + '" width="18" height="18" fill="#fff" stroke="#9aa3b2"/><rect x="226" y="' + y(2.4) + '" width="22" height="' + 2.4 * S + '" fill="#cfd5df" stroke="#9aa3b2"/>' +
+      // človek
+      '<g fill="#4b5466"><circle cx="60" cy="' + (y(1.75) + 3.5) + '" r="3.5"/><rect x="56" y="' + (y(1.75) + 7.5) + '" width="8" height="' + (1.75 * S - 7.5) + '" rx="3"/></g>' +
+      // voda
+      '<rect x="0" y="' + y(water) + '" width="' + W + '" height="' + water * S + '" fill="rgba(37,99,235,.38)"/>' +
+      '<line x1="0" x2="' + W + '" y1="' + y(water) + '" y2="' + y(water) + '" stroke="#1d4ed8" stroke-width="2"/>' +
+      '<line x1="0" x2="' + W + '" y1="' + G + '" y2="' + G + '" stroke="#4b5466" stroke-width="1.5"/>' +
+      '<text x="6" y="' + (y(water) - 5) + '" font-size="12" font-weight="600" fill="#1d2330">' + fmtH(h) + ' nad brehom</text>' +
+      '<text x="72" y="' + (G - 4) + '" font-size="10" fill="#586174">človek 1,75 m</text>' +
+      '<text x="270" y="' + y(8.3) + '" font-size="10" fill="#586174" text-anchor="end">dom</text>' +
+      '</svg>';
+  }
+  function stat(label, value, unit) {
+    return '<div class="stat"><div class="label">' + label + '</div><div class="value">' + value + (unit ? ' <span class="unit">' + unit + '</span>' : '') + '</div></div>';
+  }
+  function renderCard() {
+    if (!selected) return;
+    const s = SOURCES;
+    if (selected.kind === 'place') {
+      const p = PLACES[selected.i], st = status(p, t);
+      cardBody.innerHTML =
+        '<h2 id="pcName">' + esc(p.name) + '</h2>' +
+        '<div class="state' + (st.wet ? ' wet' : '') + '">' + st.text + '</div>' +
+        '<div class="stats">' + stat('Príchod vlny', fmt(p.arr), 'h:min') + stat('Najvyššia hladina', fmtH(p.h).replace(' m', ''), 'm nad brehom') +
+        stat('Vrchol vlny', peakText(p), 'h:min') + stat('Rýchlosť vody', p.v, 'm/s') + '</div>' +
+        '<div class="figure">' + heightFigure(p.h) + '<div class="figcap">Výška sa meria od brehu rieky. Hĺbka vody v uliciach závisí od terénu a dokumenty ju neuvádzajú.</div></div>' +
+        '<dl><dt>Zaplavenie</dt><dd>' + esc(p.flooded) + '</dd>' +
+        (p.pop ? '<dt>Obyvatelia</dt><dd>' + p.pop.toLocaleString('sk-SK') + '</dd>' : '') +
+        '<dt>Ohrození</dt><dd>' + esc(p.threatened) + '</dd>' +
+        '<dt>Od hrádze</dt><dd>' + kmRange(p.km) + ' po rieke</dd>' +
+        (p.fall ? '<dt>Opadnutie</dt><dd>na úroveň storočnej povodne o ' + fmt(p.fall) + '</dd>' : '') + '</dl>' +
+        '<div class="src">Zdroj: <a href="' + esc(s[p.src].url) + '" target="_blank" rel="noopener">' + esc(s[p.src].title) + '</a></div>';
+    } else {
+      const o = OBJECTS[selected.i], st = status(o, t);
+      cardBody.innerHTML =
+        '<h2 id="pcName">' + esc(o.name) + '</h2>' +
+        '<div class="state' + (st.wet ? ' wet' : '') + '">' + st.text + '</div>' +
+        '<div class="stats">' + stat('Príchod vlny', fmt(o.arr), 'h:min') + stat('Vrchol vlny', peakText(o), 'h:min') + '</div>' +
+        '<dl><dt>Max. výška</dt><dd>' + esc(o.hText) + '</dd><dt>Následok</dt><dd>' + esc(o.effect) + '</dd>' +
+        '<dt>Rýchlosť</dt><dd>' + esc(o.v) + ' m/s</dd><dt>Od hrádze</dt><dd>' + kmRange(o.km) + ' po rieke</dd>' +
+        '<dt>Opadnutie</dt><dd>' + (o.fall ? 'na úroveň storočnej povodne o ' + fmt(o.fall) : 'na úroveň storočnej povodne neklesne (podľa dokumentu)') + '</dd></dl>' +
+        '<div class="src">Zdroj: <a href="' + esc(s[o.src].url) + '" target="_blank" rel="noopener">OÚ Dolný Kubín, Výpis z Analýzy možného vzniku MU, 10. 4. 2026, s. ' + o.page + '</a></div>';
+    }
+  }
+
+  // ---------- Časová os ----------
+  const track = document.getElementById('track'), fill = document.getElementById('fill'), knob = document.getElementById('knob');
+  const ticks = document.getElementById('ticks');
+  const pct = (m) => (m / T_MAX * 100) + '%';
+  const MAJOR = { 'Tvrdošín': 1, 'Dolný Kubín': 1 };
+  const MINOR = { 'Nižná': 1, 'Podbiel': 1, 'Dolná Lehota': 1 };
+  PLACES.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'tick'; d.id = 'tk' + i; d.style.left = pct(p.arr);
+    const b = document.createElement('button'); b.title = p.name + ' – príchod vlny ' + fmt(p.arr); b.setAttribute('aria-label', b.title);
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => { e.stopPropagation(); openCard('place', i); });
+    d.appendChild(b); ticks.appendChild(d);
+    if (MAJOR[p.name] || MINOR[p.name]) {
+      const l = document.createElement('div'); l.className = 'tlab' + (MINOR[p.name] ? ' minor' : ''); l.id = 'tl' + i;
+      l.style.left = pct(p.arr); l.textContent = p.label;
+      if (i === 1) l.style.transform = 'translateX(-20%)';
+      ticks.appendChild(l);
+    }
+  });
+  OBJECTS.forEach((o, i) => {
+    if (o.km[0] <= placesEndKm) return;
+    const d = document.createElement('div'); d.className = 'tick obj'; d.style.left = pct(o.arr); d.style.background = '#c4b5fd'; d.style.height = '10px'; d.style.top = '24px';
+    const b = document.createElement('button'); b.title = o.name + ' – príchod vlny ' + fmt(o.arr); b.setAttribute('aria-label', b.title);
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => { e.stopPropagation(); openCard('object', i); });
+    d.appendChild(b); ticks.appendChild(d);
+  });
+  { const l = document.createElement('div'); l.className = 'tlab minor'; l.style.left = pct(OBJECTS[OBJECTS.length - 1].arr); l.textContent = 'Párnica'; ticks.appendChild(l); }
+  for (let h = 0; h <= 9; h++) {
+    const l = document.createElement('div'); l.className = 'hour'; l.style.left = pct(h * 60); l.textContent = h + ' h';
+    if (h === 0) l.style.transform = 'none';
+    if (h === 9) l.style.transform = 'translateX(-100%)';
+    ticks.appendChild(l);
+  }
+
+  function setTime(v) { t = Math.max(0, Math.min(T_MAX, v)); update(); }
+  function timeFromX(x) { const r = track.getBoundingClientRect(); return (x - r.left) / r.width * T_MAX; }
+  let dragging = false;
+  track.addEventListener('pointerdown', (e) => { dragging = true; pause(); track.setPointerCapture(e.pointerId); setTime(timeFromX(e.clientX)); });
+  track.addEventListener('pointermove', (e) => { if (dragging) setTime(timeFromX(e.clientX)); });
+  track.addEventListener('pointerup', () => { dragging = false; });
+  track.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 10 : 1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { pause(); setTime(Math.floor(t) + step); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { pause(); setTime(Math.ceil(t) - step); e.preventDefault(); }
+    else if (e.key === 'Home') { pause(); setTime(0); e.preventDefault(); }
+    else if (e.key === 'End') { pause(); setTime(T_MAX); e.preventDefault(); }
+    else if (e.key === ' ') { toggle(); e.preventDefault(); }
+  });
+
+  // ---------- Prehrávanie ----------
+  const playBtn = document.getElementById('play'), speedBtn = document.getElementById('speed');
+  let playing = false, speedIx = 0, lastTs = 0;
+  function frame(ts) {
+    if (!playing) return;
+    const dt = lastTs ? (ts - lastTs) / 1000 : 0; lastTs = ts;
+    setTime(t + dt * SPEEDS[speedIx].minPerSec);
+    if (t >= T_MAX) { pause(); return; }
+    requestAnimationFrame(frame);
+  }
+  function play() {
+    if (playing) return;
+    if (t >= T_MAX) setTime(0);
+    playing = true; lastTs = 0; playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', 'Pozastaviť');
+    requestAnimationFrame(frame);
+  }
+  function pause() { playing = false; playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', 'Prehrať'); }
+  function toggle() { playing ? pause() : play(); }
+  playBtn.addEventListener('click', toggle);
+  speedBtn.addEventListener('click', () => { speedIx = (speedIx + 1) % SPEEDS.length; speedBtn.textContent = 'rýchlosť ' + SPEEDS[speedIx].label; });
+
+  // ---------- Prekreslenie ----------
+  function refreshSources() {
+    if (!map.getSource('places')) return;
+    map.getSource('places').setData(placesFC());
+    map.getSource('objects').setData(objectsFC());
+  }
   function update() {
-    const km = frontKm(t);
-    document.getElementById('tlabel').textContent = fmt(t);
-    document.getElementById('front').textContent = t <= 0 ? 'Hrádza je neporušená.' :
-      (km >= lastKm ? 'Čelo vlny dosiahlo posledný bod s údajmi (cesta Párnica – Kraľovany, 56,7 km, o 6:03).' :
-        'Čelo vlny je asi ' + km.toFixed(1).replace('.', ',') + ' km pod hrádzou (medzi obcami interpolované).');
-    PLACES.forEach((p, i) => {
-      const s = status(p, t), tr = document.getElementById('pl' + i);
-      tr.className = s.wet ? 'wet' : 'dry'; tr.querySelector('.st').textContent = s.text;
-    });
-    OBJECTS.forEach((o, i) => {
-      const s = status(o, t), tr = document.getElementById('ob' + i);
-      tr.className = s.wet ? 'wet' : 'dry'; tr.querySelector('.st').textContent = s.text;
-    });
+    const km = frontKm(t), minute = Math.floor(t);
+    fill.style.width = pct(t); knob.style.left = pct(t);
+    track.setAttribute('aria-valuenow', String(minute)); track.setAttribute('aria-valuetext', fmt(t) + ' od pretrhnutia hrádze');
+    if (minute !== lastMinute) {
+      lastMinute = minute;
+      document.getElementById('tlabel').textContent = fmt(t);
+      document.getElementById('front').textContent = t <= 0 ? 'Hrádza je neporušená.' :
+        (km >= lastKm ? 'Čelo vlny dosiahlo posledné miesto s údajmi (Párnica – Kraľovany, 56,7 km).' :
+          'Čelo vlny asi ' + km.toFixed(1).replace('.', ',') + ' km pod hrádzou');
+      PLACES.forEach((p, i) => {
+        const wet = t >= p.arr;
+        document.getElementById('tk' + i).classList.toggle('wet', wet);
+        const l = document.getElementById('tl' + i); if (l) l.classList.toggle('wet', wet);
+      });
+      renderCard();
+      refreshSources();
+    }
     if (!map.getSource('river')) return;
     map.setFilter('river-wet-est', ['all', ['==', ['get', 'official'], 0], ['<=', ['get', 'km'], km + 0.0001]]);
     map.setFilter('river-wet-off', ['all', ['==', ['get', 'official'], 1], ['<=', ['get', 'km'], km + 0.0001]]);
     map.setFilter('river-wet-noh', ['all', ['==', ['get', 'official'], 2], ['<=', ['get', 'km'], km + 0.0001]]);
-    map.getSource('objects').setData(objectsFC());
-    map.getSource('places').setData(placesFC());
     map.getSource('front').setData(frontFC());
     estFilter();
   }
 
-  const slider = document.getElementById('slider');
-  slider.addEventListener('input', () => { t = +slider.value; update(); });
-  slider.max = T_MAX;
-  let timer = null;
-  document.getElementById('play').addEventListener('click', (e) => {
-    if (timer) { clearInterval(timer); timer = null; e.target.textContent = '▶ Prehrať'; return; }
-    if (t >= +slider.max) t = 0;
-    e.target.textContent = '⏸ Pauza';
-    timer = setInterval(() => {
-      t = Math.min(+slider.max, t + 1); slider.value = t; update();
-      if (t >= +slider.max) { clearInterval(timer); timer = null; e.target.textContent = '▶ Prehrať'; }
-    }, 60);
-  });
+  // ---------- Odhad územia (vypnutý) ----------
   const areaBox = document.getElementById('area');
   function setArea() {
-    const on = areaBox.checked, b = +document.querySelector('input[name=bank]:checked').value;
+    const on = areaBox.checked;
     document.getElementById('arearow').style.display = on ? 'flex' : 'none';
-    document.getElementById('areanote').style.display = on ? 'block' : 'none';
-    ['est-fill', 'est-line'].forEach(id => {
-      map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    });
+    document.getElementById('estChip').style.display = on ? 'block' : 'none';
+    if (!map.getLayer('est-fill')) return;
+    ['est-fill', 'est-line'].forEach(id => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
     estFilter();
   }
   // Odhad územia sa kreslí len po čelo vlny (pásy po 1 km podľa najbližšieho bodu rieky).
@@ -234,13 +368,18 @@
   areaBox.addEventListener('change', setArea);
   document.querySelectorAll('input[name=bank]').forEach(r => r.addEventListener('change', setArea));
 
-  // Pre testy: nastav čas z URL (?t=55)
+  // ---------- Parametre v adrese (?t=55, &area=0|2, &place=1) ----------
   const q = new URLSearchParams(location.search);
-  if (q.has('t')) { const v = Math.min(T_MAX, +q.get('t')); t = v; slider.value = v; update(); }
+  const autoplay = !q.has('t') && !q.has('place');
+  if (q.has('t')) setTime(+q.get('t'));
   if (q.get('area') === '0' || q.get('area') === '2') {
     areaBox.checked = true; document.querySelector('input[name=bank][value="' + q.get('area') + '"]').checked = true;
-    map.once('load', setArea);
+    setArea(); map.once('load', setArea);
   }
-  window.__setTime = (v) => { t = v; slider.value = v; update(); };
+  if (q.has('place')) openCard('place', Math.max(0, Math.min(PLACES.length - 1, +q.get('place'))));
+  update();
+
+  window.__setTime = setTime;
   window.__frontKm = frontKm;
+  window.__state = () => ({ t, playing, selected, speed: SPEEDS[speedIx].label });
 })();

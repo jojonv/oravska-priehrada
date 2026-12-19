@@ -1,6 +1,6 @@
 # Prielomová vlna VS Orava – prototyp mapy
 
-Interaktívna mapa: posuvník času od prielomu hrádze (0–9 h) posúva čelo
+Interaktívna mapa cez celú obrazovku: po otvorení sa sama prehrá časová os od prielomu hrádze (0–9 h) a posúva čelo
 prielomovej vlny dolu Oravou a pri každej obci ukazuje oficiálny čas príchodu a maximálnu
 výšku vlny nad brehom.
 
@@ -16,15 +16,15 @@ python -m http.server 8765
 
 Potom otvoriť http://127.0.0.1:8765/ . Ide to aj dvojklikom na `index.html`.
 
-Parametre v adrese (na testy a snímky): `?t=55` nastaví čas na 0:55,
-`&area=0` alebo `&area=2` zapne odhad zaplaveného územia s danou výškou brehu.
+Parametre v adrese (na testy a snímky): `?t=55` nastaví čas na 0:55 (a vypne automatické prehrávanie),
+`&place=1` otvorí kartu obce s daným poradím (0 = Štefanov, 1 = Tvrdošín, …), `&area=0` alebo `&area=2` zapne odhad zaplaveného územia s danou výškou brehu.
 
 ## Čo je oficiálne a čo odhad
 
 | Na mape | Zdroj |
 |---|---|
 | Čas príchodu, max. výška nad brehom, kulminácia, rýchlosť, rozsah, počty obyvateľov pri obciach | **Oficiálne.** Tvrdošín, Štefanov, Nižná, Podbiel: OÚ Tvrdošín, Informácie pre verejnosť (COO), 26. 9. 2025, s. 9. Krivá až Oravská Poruba: OÚ Dolný Kubín, Výpis z Analýzy možného vzniku MU, 10. 4. 2026, s. 12. Prepis v `data/official.js`. |
-| Cesty, trate a objekty pod Oravskou Porubou (fialové body a tabuľka): čas príchodu, kulminácie, výška nad vozovkou / koľajnicou / terénom, rozsah | **Oficiálne.** OÚ Dolný Kubín, tamže, s. 13–15. Body sú na rieke na začiatku úseku podľa vzdialenosti od hrádze. |
+| Cesty, trate a objekty pod Oravskou Porubou (fialové body, ich karty a tabuľka v okne „i“): čas príchodu, kulminácie, výška nad vozovkou / koľajnicou / terénom, rozsah | **Oficiálne.** OÚ Dolný Kubín, tamže, s. 13–15. Body sú na rieke na začiatku úseku podľa vzdialenosti od hrádze. |
 | Plná čiara rieky (úsek obce, pre ktorý dokument dáva rozsah km) | Oficiálna výška; poloha úseku podľa vzdialenosti od hrádze na línii rieky z OSM |
 | Prerušovaná čiara rieky a jej farba | **Odhad:** výška lineárne interpolovaná medzi susednými obcami; od hrádze po Štefanov prevzatá hodnota Štefanova |
 | Fialová prerušovaná čiara rieky (pod Oravskou Porubou) | Úsek, kam vlna podľa časov prišla; výšku nad brehom dokument pre tento úsek neuvádza |
