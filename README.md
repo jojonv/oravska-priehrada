@@ -17,7 +17,9 @@ python -m http.server 8765
 Potom otvoriť http://127.0.0.1:8765/ . Ide to aj dvojklikom na `index.html`.
 
 Parametre v adrese (na testy a snímky): `?t=55` nastaví čas na 0:55 (a vypne automatické prehrávanie),
-`&place=1` otvorí kartu obce s daným poradím (0 = Štefanov, 1 = Tvrdošín, …), `&area=0` alebo `&area=2` zapne odhad zaplaveného územia s danou výškou brehu.
+`&place=1` otvorí kartu obce s daným poradím (0 = Štefanov, 1 = Tvrdošín, …), `&area=0` alebo `&area=2` vyberie výšku brehu pre odhad zaplaveného územia, `&area=none` odhad vypne.
+Karta obce predvolene sleduje vlnu (ukazuje obec, ktorú vlna práve zasiahla, a mapa sa k nej presunie); klik na obec
+sledovanie vypne, pohyb mapou vypne len presúvanie mapy; tlačidlo „sledovať vlnu“ zapne oboje znova.
 
 ## Čo je oficiálne a čo odhad
 
@@ -30,7 +32,7 @@ Parametre v adrese (na testy a snímky): `?t=55` nastaví čas na 0:55 (a vypne 
 | Fialová prerušovaná čiara rieky (pod Oravskou Porubou) | Úsek, kam vlna podľa časov prišla; výšku nad brehom dokument pre tento úsek neuvádza |
 | Modrý bod „čelo vlny“ | **Odhad:** poloha lineárne interpolovaná v čase medzi oficiálnymi časmi príchodu obcí a objektov; posledný bod s údajmi je 56,7 km (cesta Párnica – Kraľovany, 6:03) |
 | Značky obcí | Stred obce z OpenStreetMap. Oficiálna vzdialenosť od hrádze ukazuje na iné miesto (dokumenty nehovoria, na ktoré; niekedy leží ešte v susednej obci proti prúdu), preto značka obce sčervenie v oficiálnom čase príchodu, aj keď čelo vlny je na mape ešte o 0,2–3,3 km vyššie. |
-| Modrá plocha (vypnutá) | **Hrubý odhad z terénu, nie oficiálna mapa.** Hladina = hladina rieky v DMR + výška brehu (0 m alebo 2 m, neznáma) + oficiálna výška. S oficiálnymi údajmi sa v niektorých obciach nezhoduje (napr. Sedliacka Dubová „nezatopená“). |
+| Modrá plocha (predvolene zapnutá, dá sa vypnúť v ľavom hornom rohu) | **Hrubý odhad z terénu, nie oficiálna mapa.** Hladina = hladina rieky v DMR + výška brehu (0 m alebo 2 m, neznáma) + oficiálna výška. S oficiálnymi údajmi sa v niektorých obciach nezhoduje (napr. Sedliacka Dubová „nezatopená“). |
 
 Scenár podľa dokumentov: náhle rozrušenie hrádze, hladina v nádrži 601,84 m n. m., bežné
 hydrologické podmienky (simulácia Hydroconsult, a.s.). Či ide o úplné alebo čiastočné porušenie,

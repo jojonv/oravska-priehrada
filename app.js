@@ -99,6 +99,8 @@
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
   let t = 0, lastMinute = -1, selected = null;   // selected = { kind: 'place' | 'object', i }
+  let follow = true;   // karta ukazuje obec, ktorú vlna práve zasiahla
+  let camFollow = true;   // mapa sa presúva k obci, ktorú vlna práve zasiahla (vypne sa, keď používateľ pohne mapou)
   const heightColor = ['interpolate', ['linear'], ['get', 'h'], 0, '#ffe08a', 1.5, '#f59e0b', 3, '#dc2626', 4.5, '#7f1d1d'];
 
   map.on('load', () => {
@@ -113,7 +115,7 @@
 
     map.addSource('est', { type: 'geojson', data: window.ORAVA_FLOOD_ESTIMATE });
     map.addLayer({ id: 'est-fill', type: 'fill', source: 'est', filter: ['==', ['get', 'bank_m'], 0], layout: { visibility: 'none' },
-      paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.28 } }, 'river-base');
+      paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.4 } }, 'river-base');
     map.addLayer({ id: 'est-line', type: 'line', source: 'est', filter: ['==', ['get', 'bank_m'], 0], layout: { visibility: 'none' },
       paint: { 'line-color': '#2563eb', 'line-width': 1, 'line-dasharray': [2, 2] } }, 'river-base');
 
@@ -148,6 +150,10 @@
       map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
     });
+    setArea();
+    map.on('movestart', (e) => { if (e.originalEvent) camFollow = false; });
+    window.__mapReady = true;
+    if (follow && selected && selected.kind === 'place') focusPlace(selected.i, true);
     if (window.innerWidth < 700) document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
     lastMinute = -1;
     update();
@@ -181,16 +187,59 @@
   const card = document.getElementById('placeCard'), cardBody = document.getElementById('pcBody');
   document.getElementById('closeCard').addEventListener('click', closeCard);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && card.classList.contains('open') && !info.open) closeCard(); });
-  function openCard(kind, i) {
+  function openCard(kind, i, fly) {
+    setFollow(false);
+    showCard(kind, i);
+    if (fly) { camFollow = true; focusPlace(i, false, kind); camFollow = false; }
+  }
+  function showCard(kind, i) {
+    const changed = !selected || selected.kind !== kind || selected.i !== i;
     selected = { kind, i };
     card.classList.add('open');
+    card.classList.toggle('follow', follow);
+    layoutCard();
     renderCard();
     refreshSources();
+    if (follow && changed && kind === 'place') focusPlace(i);
+  }
+  // Karta je pod hlavičkou (desktop) alebo dole nad časovou osou (mobil).
+  const titleEl = document.getElementById('title');
+  function layoutCard() {
+    if (window.innerWidth >= 700) {
+      const top = titleEl.getBoundingClientRect().bottom + 10;
+      card.style.top = top + 'px'; card.style.maxHeight = Math.max(200, window.innerHeight - top - 160) + 'px';
+    } else { card.style.top = ''; card.style.maxHeight = ''; }
+  }
+  window.addEventListener('resize', layoutCard);
+  function focusPlace(i, instant, kind) {
+    if (!camFollow || !window.__mapReady) return;
+    const pt = kind === 'object' ? pointAtKm(OBJECTS[i].km[0]) : PLACES[i].osm;
+    const open = card.classList.contains('open'), cr = card.getBoundingClientRect(), tr = titleEl.getBoundingClientRect();
+    const desktop = window.innerWidth >= 700;
+    const padding = desktop
+      ? { top: 40, right: 60, bottom: 150, left: open ? cr.right + 20 : 30 }
+      : { top: tr.bottom + 10, right: 20, left: 20, bottom: open ? window.innerHeight - cr.top + 10 : 150 };
+    map.easeTo({ center: pt, zoom: 13, padding, duration: instant ? 0 : 1800 });
   }
   function closeCard() {
+    setFollow(false);
     selected = null; card.classList.remove('open');
     refreshSources();
   }
+  // Obec, ktorú vlna zasiahla naposledy (pred príchodom vlny prvá obec).
+  function followTarget() {
+    let i = 0;
+    PLACES.forEach((p, k) => { if (t >= p.arr) i = k; });
+    return i;
+  }
+  const followBtn = document.getElementById('follow');
+  function setFollow(on) {
+    follow = on; followBtn.setAttribute('aria-pressed', String(on));
+    if (on) camFollow = true;
+    card.classList.toggle('follow', on);
+    if (on) showCard('place', followTarget());
+  }
+  followBtn.addEventListener('click', () => setFollow(!follow));
   function heightFigure(h) {
     // Mierka 0–9 m; 0 = breh rieky. Človek 1,75 m, dvojpodlažný dom: steny 6 m, strecha 8,5 m.
     const W = 300, G = 132, S = 13.5, y = (m) => G - m * S;
@@ -221,17 +270,19 @@
     if (selected.kind === 'place') {
       const p = PLACES[selected.i], st = status(p, t);
       cardBody.innerHTML =
+        (follow ? '<div class="eyebrow">' + (t < PLACES[0].arr ? 'Vlna zasiahne najprv' : 'Vlna práve zasiahla') + '</div>' : '') +
         '<h2 id="pcName">' + esc(p.name) + '</h2>' +
         '<div class="state' + (st.wet ? ' wet' : '') + '">' + st.text + '</div>' +
+        '<div class="figure">' + heightFigure(p.h) + '<div class="figcap">Výška sa meria od brehu rieky. Hĺbka vody v uliciach závisí od terénu a dokumenty ju neuvádzajú.</div></div>' +
         '<div class="stats">' + stat('Príchod vlny', fmt(p.arr), 'h:min') + stat('Najvyššia hladina', fmtH(p.h).replace(' m', ''), 'm nad brehom') +
         stat('Vrchol vlny', peakText(p), 'h:min') + stat('Rýchlosť vody', p.v, 'm/s') + '</div>' +
-        '<div class="figure">' + heightFigure(p.h) + '<div class="figcap">Výška sa meria od brehu rieky. Hĺbka vody v uliciach závisí od terénu a dokumenty ju neuvádzajú.</div></div>' +
         '<dl><dt>Zaplavenie</dt><dd>' + esc(p.flooded) + '</dd>' +
         (p.pop ? '<dt>Obyvatelia</dt><dd>' + p.pop.toLocaleString('sk-SK') + '</dd>' : '') +
         '<dt>Ohrození</dt><dd>' + esc(p.threatened) + '</dd>' +
         '<dt>Od hrádze</dt><dd>' + kmRange(p.km) + ' po rieke</dd>' +
         (p.fall ? '<dt>Opadnutie</dt><dd>na úroveň storočnej povodne o ' + fmt(p.fall) + '</dd>' : '') + '</dl>' +
-        '<div class="src">Zdroj: <a href="' + esc(s[p.src].url) + '" target="_blank" rel="noopener">' + esc(s[p.src].title) + '</a></div>';
+        '<div class="src">Zdroj: <a href="' + esc(s[p.src].url) + '" target="_blank" rel="noopener">' + esc(s[p.src].title) + '</a></div>' +
+        (follow ? '<div class="hint">Kliknutím na inú obec na mape alebo na časovej osi zobrazíte jej údaje.</div>' : '');
     } else {
       const o = OBJECTS[selected.i], st = status(o, t);
       cardBody.innerHTML =
@@ -255,7 +306,7 @@
     const d = document.createElement('div'); d.className = 'tick'; d.id = 'tk' + i; d.style.left = pct(p.arr);
     const b = document.createElement('button'); b.title = p.name + ' – príchod vlny ' + fmt(p.arr); b.setAttribute('aria-label', b.title);
     b.addEventListener('pointerdown', (e) => e.stopPropagation());
-    b.addEventListener('click', (e) => { e.stopPropagation(); openCard('place', i); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); openCard('place', i, true); });
     d.appendChild(b); ticks.appendChild(d);
     if (MAJOR[p.name] || MINOR[p.name]) {
       const l = document.createElement('div'); l.className = 'tlab' + (MINOR[p.name] ? ' minor' : ''); l.id = 'tl' + i;
@@ -269,7 +320,7 @@
     const d = document.createElement('div'); d.className = 'tick obj'; d.style.left = pct(o.arr); d.style.background = '#c4b5fd'; d.style.height = '10px'; d.style.top = '24px';
     const b = document.createElement('button'); b.title = o.name + ' – príchod vlny ' + fmt(o.arr); b.setAttribute('aria-label', b.title);
     b.addEventListener('pointerdown', (e) => e.stopPropagation());
-    b.addEventListener('click', (e) => { e.stopPropagation(); openCard('object', i); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); openCard('object', i, true); });
     d.appendChild(b); ticks.appendChild(d);
   });
   { const l = document.createElement('div'); l.className = 'tlab minor'; l.style.left = pct(OBJECTS[OBJECTS.length - 1].arr); l.textContent = 'Párnica'; ticks.appendChild(l); }
@@ -337,7 +388,11 @@
         document.getElementById('tk' + i).classList.toggle('wet', wet);
         const l = document.getElementById('tl' + i); if (l) l.classList.toggle('wet', wet);
       });
-      renderCard();
+      if (follow) {
+        const f = followTarget();
+        if (!selected || selected.kind !== 'place' || selected.i !== f || !card.classList.contains('open')) { showCard('place', f); }
+        else renderCard();
+      } else renderCard();
       refreshSources();
     }
     if (!map.getSource('river')) return;
@@ -352,8 +407,8 @@
   const areaBox = document.getElementById('area');
   function setArea() {
     const on = areaBox.checked;
-    document.getElementById('arearow').style.display = on ? 'flex' : 'none';
-    document.getElementById('estChip').style.display = on ? 'block' : 'none';
+    document.getElementById('arearow').style.display = on ? 'inline-flex' : 'none';
+    document.getElementById('estChip').style.display = on ? '' : 'none';
     if (!map.getLayer('est-fill')) return;
     ['est-fill', 'est-line'].forEach(id => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
     estFilter();
@@ -374,12 +429,13 @@
   if (q.has('t')) setTime(+q.get('t'));
   if (q.get('area') === '0' || q.get('area') === '2') {
     areaBox.checked = true; document.querySelector('input[name=bank][value="' + q.get('area') + '"]').checked = true;
-    setArea(); map.once('load', setArea);
   }
+  if (q.get('area') === 'none') areaBox.checked = false;
+  setArea();
   if (q.has('place')) openCard('place', Math.max(0, Math.min(PLACES.length - 1, +q.get('place'))));
   update();
 
   window.__setTime = setTime;
   window.__frontKm = frontKm;
-  window.__state = () => ({ t, playing, selected, speed: SPEEDS[speedIx].label });
+  window.__state = () => ({ t, playing, selected, follow, speed: SPEEDS[speedIx].label, area: areaBox.checked });
 })();

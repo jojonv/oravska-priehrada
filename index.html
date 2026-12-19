@@ -20,7 +20,14 @@
   #infoBtn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-weight: 700; color: var(--accent); flex: none; padding: 0; }
   .scale { height: 8px; border-radius: 4px; background: linear-gradient(to right, #ffe08a, #f59e0b, #dc2626, #7f1d1d); margin: 6px 0 2px; }
   .scale-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink2); }
-  #estChip { display: none; margin-top: 6px; font-size: 11px; color: #1e3a8a; }
+  #areaBox { margin-top: 8px; font-size: 13px; }
+  #areaBox label { cursor: pointer; white-space: nowrap; }
+  #arearow { display: inline-flex; gap: 8px; margin-left: 6px; font-size: 12px; color: var(--ink2); }
+  #estChip { margin-top: 3px; font-size: 11px; color: #1e3a8a; }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); font-weight: 600; margin-bottom: 2px; }
+  .hint { font-size: 11px; color: var(--ink2); margin-top: 6px; }
+  #follow { font-size: 11px; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 2px 8px; color: var(--ink2); }
+  #follow[aria-pressed="true"] { background: #e8efff; color: var(--accent); border-color: #b9cbf5; }
 
   /* Časová os */
   #timeline { position: fixed; left: 12px; right: 12px; bottom: 28px; padding: 10px 16px 8px; z-index: 2; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; }
@@ -43,7 +50,7 @@
   .hour { position: absolute; top: 40px; font-size: 10px; color: #8a93a5; transform: translateX(-50%); pointer-events: none; }
 
   /* Karta obce */
-  #placeCard { position: fixed; top: 136px; left: 12px; width: 340px; max-height: calc(100% - 300px); overflow-y: auto; padding: 14px 16px; z-index: 3; display: none; }
+  #placeCard { box-sizing: border-box; position: fixed; top: 136px; left: 12px; width: 340px; max-height: calc(100% - 300px); overflow-y: auto; padding: 14px 16px; z-index: 3; display: none; }
   #placeCard.open { display: block; }
   #placeCard h2 { font-size: 19px; margin: 0 28px 2px 0; }
   #closeCard { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: none; background: none; font-size: 20px; color: var(--ink2); }
@@ -53,7 +60,7 @@
   .stat .label { font-size: 12px; color: var(--ink2); }
   .stat .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .stat .unit { font-size: 13px; color: var(--ink2); font-weight: 400; }
-  .figure { margin: 10px 0 4px; }
+  .figure { margin: 4px 0 10px; }
   .figure svg { width: 100%; height: auto; display: block; }
   .figcap { font-size: 11px; color: var(--ink2); }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; margin: 10px 0 6px; }
@@ -85,6 +92,8 @@
     #title { right: 56px; max-width: none; padding: 8px 10px; }
     #title h1 { font-size: 15px; }
     #title .legend { display: none; }
+    #estChip { display: none; }
+    #placeCard.follow dl, #placeCard.follow .src, #placeCard.follow .figcap, #placeCard.follow .stats .stat:nth-child(n+3) { display: none; }
     #timeline { left: 6px; right: 6px; bottom: 24px; padding: 8px 10px 6px; gap: 2px 10px; }
     #tlabel { font-size: 21px; }
     #front { display: none; }
@@ -105,7 +114,11 @@
     <div class="scale" aria-hidden="true"></div>
     <div class="scale-l"><span>výška vlny nad brehom: 0 m</span><span>4,5 m</span></div>
   </div>
-  <div id="estChip"><span class="sw area"></span>modrá plocha: hrubý odhad z terénu, nie oficiálne údaje</div>
+  <div id="areaBox">
+    <label><input type="checkbox" id="area" checked> <span class="sw area"></span>zaplavené územie</label>
+    <span id="arearow"><label><input type="radio" name="bank" value="0" checked> breh = hladina</label> <label><input type="radio" name="bank" value="2"> breh +2 m</label></span>
+    <div id="estChip">Hrubý odhad z terénu, nie oficiálne údaje. Na niektorých miestach sa s údajmi úradov nezhoduje.</div>
+  </div>
 </div>
 
 <div id="placeCard" class="card" role="dialog" aria-labelledby="pcName">
@@ -117,6 +130,7 @@
   <div id="controls">
     <button id="play" aria-label="Prehrať">▶</button>
     <button id="speed" title="Rýchlosť prehrávania">rýchlosť 1×</button>
+    <button id="follow" aria-pressed="true" title="Karta ukazuje obec, ktorú vlna práve zasiahla">sledovať vlnu</button>
   </div>
   <div id="clock"><span id="tlabel">0:00</span><span class="sub" style="font-size:12px;color:var(--ink2)">h:min od pretrhnutia hrádze</span><span id="front"></span></div>
   <div id="track" tabindex="0" role="slider" aria-label="Čas od pretrhnutia hrádze" aria-valuemin="0" aria-valuemax="540" aria-valuenow="0">
@@ -141,12 +155,7 @@
     <li>Časy príchodu, výšky, kulminácia, rýchlosť a rozsah zaplavenia v kartách obcí: <b>oficiálne</b> (zdroj je uvedený v každej karte).</li>
   </ul>
   <h3>Zaplavené územie</h3>
-  <p>Úrady mapu zaplaveného územia nezverejnili. Odhad z výškového modelu terénu sa s ich údajmi v niektorých obciach nezhoduje (napr. Sedliacku Dubovú úrad uvádza ako „nezatopenú“), preto je vypnutý.</p>
-  <div class="row"><label><input type="checkbox" id="area"> zobraziť hrubý odhad z terénu</label></div>
-  <div class="row" id="arearow" style="display:none; padding-left:22px">
-    <label><input type="radio" name="bank" value="0" checked> breh = hladina rieky</label>
-    <label><input type="radio" name="bank" value="2"> breh 2 m nad hladinou</label>
-  </div>
+  <p><span class="sw area"></span>Úrady mapu zaplaveného územia nezverejnili. Modrá plocha je hrubý odhad z digitálneho modelu reliéfu (DMR 5.0) a oficiálnych výšok vlny: hladina = hladina rieky + výška brehu + oficiálna výška vlny. Výška brehu nie je známa, preto sú dve varianty (breh = hladina rieky, alebo breh 2 m nad ňou). S údajmi úradov sa odhad na niektorých miestach nezhoduje: napríklad Sedliacku Dubovú úrad uvádza ako „nezatopenú“, kým odhad pri brehu +2 m tam zaplaví časť domov, a v Dolnej Lehote úrad uvádza „80 % zástavby zatopené“, kým odhad zaplaví len malú časť. Odhad sa dá vypnúť v ľavom hornom rohu.</p>
   <h3>Obce</h3>
   <table><thead><tr><th>Obec</th><th>Km od hrádze</th><th>Príchod</th><th>Max. výška</th><th>Zdroj</th></tr></thead><tbody id="infoPlaces"></tbody></table>
   <h3>Cesty, trate a objekty pod Oravskou Porubou</h3>
